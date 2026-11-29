@@ -1,1 +1,1 @@
-for f in q1 q2; do echo "== $f" >> out.txt; curl -sS -X POST https://apis.justwatch.com/graphql -H "Content-Type: application/json" -A "Mozilla/5.0" --data @$f.json | head -c 3500 >> out.txt || true; echo >> out.txt; done
+for f in q0 q1 q2; do echo "== $f" >> out.txt; curl -sS -X POST https://apis.justwatch.com/graphql -H "Content-Type: application/json" -A "Mozilla/5.0" --data @$f.json >> out.txt || true; echo >> out.txt; done
