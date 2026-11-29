@@ -72,7 +72,7 @@ import de.marween.filmabend.normName
 fun NewScreen(vm: AppViewModel, openDetail: (String, Int) -> Unit) {
     val seen = rememberSeen(vm)
     var chip by rememberSaveable { mutableIntStateOf(0) }
-    val type = if (chip == 0) 6 else chip - 1
+    val type = when (chip) { 0 -> 6; 1 -> 7; else -> chip - 2 }
     var mtType by rememberSaveable { mutableIntStateOf(0) }
     val movies by vm.newMovies.collectAsStateWithLifecycle()
     val shows by vm.newShows.collectAsStateWithLifecycle()
@@ -96,7 +96,7 @@ fun NewScreen(vm: AppViewModel, openDetail: (String, Int) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         CompactSearch(query, { query = it }, "Titel, Sender, Genre suchen …")
         androidx.compose.runtime.CompositionLocalProvider(LocalNewQuery provides query.trim()) {
-        ChipRow(listOf("⭐ Tipp des Tages", "Neue Filme", "Neue Serien", "Trailer", "Mediatheken", "DVD & Blu-ray", "📺 Heute im TV"), chip, { chip = it })
+        ChipRow(listOf("⭐ Tipp des Tages", "🆕 Neu im Stream", "Neue Filme", "Neue Serien", "Trailer", "Mediatheken", "DVD & Blu-ray", "📺 Heute im TV"), chip, { chip = it })
         val anyLoading = listOf(
             vm.trailers.collectAsStateWithLifecycle().value.loading,
             movies.loading, shows.loading,
@@ -366,6 +366,46 @@ private fun TvList(vm: AppViewModel, openDetail: (String, Int) -> Unit) {
                             openUrl(ctx, item.ytUrl ?: Trailers.match(vm.trailers.value.items, item.title)?.url ?: Catalog.youtubeTrailer(item.title))
                         },
                         tv = s
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamNewList(vm: AppViewModel, openDetail: (String, Int) -> Unit) {
+    val seen = rememberSeen(vm)
+    val state by vm.streamNew.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    var prov by rememberSaveable { mutableIntStateOf(0) }
+    var kind by rememberSaveable { mutableIntStateOf(0) }
+    val provs = listOf("Alle") + de.marween.filmabend.NewOnStreaming.providers.values.filter { p -> state.items.any { it.item.extra.contains("bei $p ") } }
+    val shown = state.items
+        .filter { prov == 0 || prov >= provs.size || it.item.extra.contains("bei ${provs[prov]} ") }
+        .filter { typeMatches(kind, it.item.type) }
+        .filterNot { seen(it.item.key, it.item.title) }
+
+    Text(
+        "Was in den letzten 14 Tagen neu bei Netflix, Prime Video, Disney+, Apple TV+, Paramount+, Sky/WOW, RTL+, Joyn, ARD & ZDF dazukam – neueste zuerst.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    )
+    when {
+        state.loading && state.items.isEmpty() -> Loading("Neuheiten aller Anbieter werden geladen …")
+        state.error != null -> EmptyHint("Keine Neuheiten", state.error ?: "") {
+            TextButton(onClick = { vm.loadStreamNew(force = true) }) { Text("Nochmal versuchen") }
+        }
+        else -> {
+            ChipRow(provs, prov, { prov = it })
+            ChipRow(TypeFilters, kind, { kind = it }, Modifier.padding(top = 2.dp))
+            LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(shown, key = { it.item.key }) { rec ->
+                    NewCard(
+                        vm, rec.item,
+                        onOpen = { openDetail(rec.item.type, rec.item.id) },
+                        onTrailer = { openUrl(ctx, rec.item.ytUrl ?: Trailers.match(vm.trailers.value.items, rec.item.title)?.url ?: Catalog.youtubeTrailer(rec.item.title, rec.item.year)) }
                     )
                 }
             }

@@ -69,6 +69,7 @@ private val changelog = listOf(
         "Trailer: neueste deutsche Trailer von Netflix, Prime Video, Disney+, Paramount+, Sky, RTL+ & Kino",
         "DVD & Blu-ray: Neuerscheinungen der letzten 8 Wochen – jetzt mit Cover",
         "Sofort-Benachrichtigung bei neuen Vorschlägen",
+        "🆕 Neu im Stream: alles, was neu bei Netflix, Prime, Disney+ & Co. dazukommt (14 Tage)",
         "⭐ Tipp des Tages: eine Sendung aus allen Sendern, passend zu euch – mit „Wusstest du?“",
         "Fehlende Bilder werden automatisch gesucht (JustWatch, TVmaze, Mediatheken, Wikipedia)",
         "WhatsApp-Liste: eure bisher gesehenen Filme & Serien auf einen Tipp übernehmen",

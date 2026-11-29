@@ -1422,3 +1422,62 @@ object Epg {
     }
 }
 
+// ======================= Neu bei Netflix, Prime & Co. (JustWatch „Neu“) =======================
+
+object NewOnStreaming {
+    /** JustWatch-Kürzel -> Anzeigename */
+    val providers = linkedMapOf(
+        "nfx" to "Netflix", "amp" to "Prime Video", "dnp" to "Disney+", "atp" to "Apple TV+",
+        "pmp" to "Paramount+", "sko" to "Sky/WOW", "rps" to "RTL+", "jyn" to "Joyn",
+        "dem" to "ARD Mediathek", "zdf" to "ZDF", "art" to "arte", "mxx" to "MagentaTV",
+    )
+
+    private const val F = "objectId objectType content(country:\$country,language:\$language){title originalReleaseYear posterUrl shortDescription genres{translation(language:\$language)} scoring{imdbScore} clips{externalId provider}}"
+    private const val Q = "query(\$country:Country!,\$language:Language!,\$first:Int!,\$date:Date!,\$filter:TitleFilter){newTitles(country:\$country,date:\$date,first:\$first,filter:\$filter,pageType:NEW){edges{node{... on MovieOrShow{$F} ... on Season{show{$F}}} newOffer(platform:WEB){package{shortName}}}}}"
+
+    private suspend fun day(date: java.time.LocalDate): List<CatalogItem> = withContext(Dispatchers.IO) {
+        val vars = JSONObject().put("country", "DE").put("language", "de").put("first", 150).put("date", date.toString())
+            .put("filter", JSONObject().put("packages", JSONArray(providers.keys.toList())))
+        val body = JSONObject().put("query", Q).put("variables", vars).toString()
+        val conn = URL("https://apis.justwatch.com/graphql").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.doOutput = true
+        conn.connectTimeout = 15000; conn.readTimeout = 25000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Filmabend-App")
+        try {
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            if (conn.responseCode !in 200..299) throw IOException("JustWatch ${conn.responseCode}")
+            val edges = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                .optJSONObject("data")?.optJSONObject("newTitles")?.optJSONArray("edges") ?: return@withContext emptyList()
+            val fmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.")
+            (0 until edges.length()).mapNotNull { i ->
+                val e = edges.optJSONObject(i) ?: return@mapNotNull null
+                val n = e.optJSONObject("node") ?: return@mapNotNull null
+                val node = n.optJSONObject("show") ?: n
+                val item = JW.parse(node) ?: return@mapNotNull null
+                val code = e.optJSONObject("newOffer")?.optJSONObject("package")?.optString("shortName") ?: ""
+                val prov = providers[code] ?: return@mapNotNull null
+                val season = n.has("show")
+                item.copy(
+                    extra = "Neu bei $prov · ${date.format(fmt)}" + if (season) " (neue Staffel)" else "",
+                    weight = (date.toEpochDay() % 100000).toInt(),
+                )
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Alles, was in den letzten [days] Tagen neu bei den Streamingdiensten & Mediatheken dazukam – neueste zuerst. */
+    suspend fun latest(days: Int = 14): List<CatalogItem> = coroutineScope {
+        val today = java.time.LocalDate.now()
+        val out = LinkedHashMap<String, CatalogItem>()
+        for (chunk in (0 until days).map { today.minusDays(it.toLong()) }.chunked(4)) {
+            val res = chunk.map { d -> async { runCatching { day(d) }.getOrDefault(emptyList()) } }.map { it.await() }
+            for (list in res) for (it in list) if (!out.containsKey(it.key)) out[it.key] = it
+            kotlinx.coroutines.delay(500)
+        }
+        if (out.isEmpty()) throw IOException("Neuheiten gerade nicht erreichbar.")
+        out.values.toList()
+    }
+}

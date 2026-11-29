@@ -82,6 +82,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val trailers = MutableStateFlow(TrState())
     val discs = MutableStateFlow(DiscState())
     val tv = MutableStateFlow(TvState())
+    val streamNew = MutableStateFlow(RecState())
     /** Tipp des Tages: was heute laut Programmführer (EPG) im Fernsehen läuft */
     val tvToday = MutableStateFlow(TvState())
     /** „Heute im TV“: jede Ausstrahlung der nächsten 36 Stunden (EPG), nach Uhrzeit */
@@ -712,6 +713,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNew("tv", force = true)
         loadDiscs(force = true)
         loadTv(force = true)
+        loadStreamNew(force = true)
         loadTvToday(force = true)
         loadMediathek(series = false, force = true)
         loadMediathek(series = true, force = true)
@@ -987,6 +989,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ).await()
                 }
                 kotlinx.coroutines.delay(1200)
+            }
+        }
+    }
+
+    fun loadStreamNew(force: Boolean = false) {
+        if (!force && (streamNew.value.loading || streamNew.value.items.isNotEmpty())) return
+        streamNew.value = streamNew.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            streamNew.value = try {
+                RecState(items = NewOnStreaming.latest(14).map { Rec(it, 0.0, it.extra) })
+            } catch (e: Exception) {
+                RecState(error = e.localizedMessage ?: "Neuheiten konnten nicht geladen werden")
             }
         }
     }
